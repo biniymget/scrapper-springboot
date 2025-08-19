@@ -2,7 +2,10 @@ package com.scrapper.scrapper.controller
 
 import com.scrapper.scrapper.database.model.Note
 import com.scrapper.scrapper.database.repository.NoteRepository
+import jakarta.validation.Valid
+import jakarta.validation.constraints.NotBlank
 import org.bson.types.ObjectId
+import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
@@ -20,56 +23,68 @@ class NoteController(
     private val noteRepository: NoteRepository
 ) {
 
+
     data class NoteRequest(
         val id: String?,
+        @field:NotBlank(message = "Title can't be blank.")
         val title: String,
         val content: String,
         val color: String,
-
-        )
-
-    data class NoteResponse(
-        val id: String, val title: String, val content: String, val color: String
     )
 
+    data class NoteResponse(
+        val id: String,
+        val title: String,
+        val content: String,
+        val color: String,
+        val createdAt: Instant
+    )
 
     @PostMapping
     fun save(
-        @RequestBody body: NoteRequest
+        @Valid @RequestBody body: NoteRequest
     ): NoteResponse {
-
+        val ownerId = SecurityContextHolder.getContext().authentication.principal as String
         val note = noteRepository.save(
-            Note(id = body.id?.let { ObjectId(it) } ?: ObjectId.get(),
-            title = body.title,
-            content = body.content,
-            color = body.color,
-            createdAt = Instant.now(),
-            ownerId = ObjectId()))
-
-        return NoteResponse(
-            id = note.id.toHexString(),
-            title = note.title,
-            content = note.content,
-            color = note.color
+            Note(
+                id = body.id?.let { ObjectId(it) } ?: ObjectId.get(),
+                title = body.title,
+                content = body.content,
+                color = body.color,
+                createdAt = Instant.now(),
+                ownerId = ObjectId(ownerId)
+            )
         )
+
+        return note.toResponse()
     }
 
     @GetMapping
-    fun findByOwnerId(
-        @RequestParam(required = true) ownerId: String
-    ): List<NoteResponse> {
-
+    fun findByOwnerId(): List<NoteResponse> {
+        val ownerId = SecurityContextHolder.getContext().authentication.principal as String
         return noteRepository.findByOwnerId(ObjectId(ownerId)).map {
-            NoteResponse(
-                id = it.id.toHexString(), title = it.title, content = it.content, color = it.color
-            )
+            it.toResponse()
         }
     }
 
-    @DeleteMapping("/{id}")
-    fun delete(
-        @PathVariable id: String
-    ) {
-        noteRepository.deleteById(ObjectId(id))
+    @DeleteMapping(path = ["/{id}"])
+    fun deleteById(@PathVariable id: String) {
+        val note = noteRepository.findById(ObjectId(id)).orElseThrow {
+            IllegalArgumentException("Note not found")
+        }
+        val ownerId = SecurityContextHolder.getContext().authentication.principal as String
+        if(note.ownerId.toHexString() == ownerId) {
+            noteRepository.deleteById(ObjectId(id))
+        }
     }
+}
+
+private fun Note.toResponse(): NoteController.NoteResponse {
+    return NoteController.NoteResponse(
+        id = id.toHexString(),
+        title = title,
+        content = content,
+        color = color,
+        createdAt = createdAt
+    )
 }

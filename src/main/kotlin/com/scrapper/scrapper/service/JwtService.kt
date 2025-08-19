@@ -10,12 +10,12 @@ import java.util.Date
 
 @Service
 class JwtService(
-    @Value("JWT_SECRETE") private val jwtToken: String
+    @Value("\${jwt.secret}") private val jwtToken: String
 ) {
     private val secreteKey = Keys.hmacShaKeyFor(Base64.getDecoder().decode(jwtToken))
 
     private val accessToken = 15L * 60L * 1000L;
-    private val refreshToken = 30L * 24 * 60 * 60L * 1000L;
+     val refreshToken = 30L * 24 * 60 * 60L * 1000L;
 
     private fun generateToken(
         userId: String,
